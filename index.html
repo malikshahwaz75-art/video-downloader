@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>All-in-One HD Video Downloader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      color: #f8fafc;
+      padding: 20px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 30px 26px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 6px; text-align: center; }
+    p.subtitle { font-size: 0.9rem; color: #94a3b8; text-align: center; margin-bottom: 18px; }
+    .badges {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .yt { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .fb { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .tt { background: rgba(20, 184, 166, 0.18); color: #2dd4bf; border: 1px solid rgba(20, 184, 166, 0.4); }
+    label { display: block; font-size: 0.85rem; color: #cbd5e1; margin-bottom: 6px; }
+    input[type="text"], select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      margin-bottom: 16px;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus { border-color: #38bdf8; }
+    .row { display: flex; gap: 12px; }
+    .row > div { flex: 1; }
+    button {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #ef4444, #3b82f6);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+      margin-top: 4px;
+    }
+    button:hover { opacity: 0.92; }
+    button:disabled { background: #64748b; cursor: not-allowed; }
+    #status {
+      margin-top: 16px;
+      font-size: 0.88rem;
+      text-align: center;
+      color: #cbd5e1;
+      min-height: 22px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .error { color: #f87171 !important; }
+    .success { color: #4ade80 !important; }
+    .warn {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      margin-bottom: 16px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>All-in-One HD Video Downloader</h1>
+    <p class="subtitle">Paste any YouTube, Facebook, or TikTok link</p>
+
+    <div class="badges">
+      <span class="badge yt">YouTube</span>
+      <span class="badge fb">Facebook</span>
+      <span class="badge tt">TikTok</span>
+    </div>
+
+    <div id="localWarn" class="warn">
+      <b>Notice:</b> Aap ne yeh file seedha phone/file manager se kholi hai (<code>file://</code> ya <code>content://</code>). Is tarah video download nahi hogi.<br>
+      Please <b>python app.py</b> chala kar browser mein <b>http://127.0.0.1:5000</b> kholein, ya live server URL niche <code>API_BASE</code> mein dal dein.
+    </div>
+
+    <label for="url">Video URL</label>
+    <input type="text" id="url" placeholder="https://youtube.com/... or facebook.com/... or tiktok.com/..." />
+
+    <div class="row">
+      <div>
+        <label for="mode">Type</label>
+        <select id="mode" onchange="toggleQuality()">
+          <option value="video">Video (MP4)</option>
+          <option value="audio">Audio Only (MP3)</option>
+        </select>
+      </div>
+      <div id="qualityWrap">
+        <label for="quality">Quality</label>
+        <select id="quality">
+          <option value="best">Best HD Available</option>
+          <option value="1080">1080p Full HD</option>
+          <option value="720">720p HD</option>
+          <option value="480">480p SD</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="downloadBtn" onclick="startDownload()">Download HD Now</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    // Same Python server par website + backend hon to khali rakhein.
+    // Netlify frontend + Render backend alag hon to Render URL yahan set karein:
+    // const API_BASE = "https://YOUR-SERVICE.onrender.com";
+    const API_BASE = "";
+
+    const isFileOpen = (location.protocol === "file:" || location.protocol === "content:");
+    if (isFileOpen && !API_BASE) {
+      document.getElementById("localWarn").style.display = "block";
+    }
+
+    function toggleQuality() {
+      const mode = document.getElementById("mode").value;
+      document.getElementById("qualityWrap").style.display = mode === "audio" ? "none" : "block";
+    }
+
+    async function startDownload() {
+      const url = document.getElementById("url").value.trim();
+      const mode = document.getElementById("mode").value;
+      const quality = document.getElementById("quality").value;
+      const btn = document.getElementById("downloadBtn");
+      const status = document.getElementById("status");
+
+      if (isFileOpen && !API_BASE) {
+        status.className = "error";
+        status.textContent = "Backend server off hai! Pehle Termux/PC mein 'python app.py' chalayein aur browser mein http://127.0.0.1:5000 kholein.";
+        return;
+      }
+
+      if (!url) {
+        status.className = "error";
+        status.textContent = "Please paste a valid YouTube, Facebook, or TikTok URL.";
+        return;
+      }
+
+      btn.disabled = true;
+      status.className = "";
+      status.textContent = "Downloading HD video... please wait (do not close this page).";
+
+      try {
+        const endpoint = `${API_BASE.replace(/\/+$/, "")}/download`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, mode, quality })
+        });
+
+        if (!response.ok) {
+          let errMsg = `Server error (${response.status})`;
+          try {
+            const err = await response.json();
+            if (err && err.error) errMsg = err.error;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
+
+        const disposition = response.headers.get("Content-Disposition") || "";
+        let filename = mode === "audio" ? "audio.mp3" : "video.mp4";
+        const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+        const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+        try {
+          if (utf8Match && utf8Match[1]) filename = decodeURIComponent(utf8Match[1]);
+          else if (plainMatch && plainMatch[1]) filename = plainMatch[1].trim();
+        } catch (_) {}
+
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = blobUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 8000);
+
+        status.className = "success";
+        status.textContent = `Download complete: ${filename}`;
+      } catch (err) {
+        status.className = "error";
+        if (err.message === "Failed to fetch") {
+          status.textContent = "Server connect nahi ho raha (Failed to fetch). Check karein ke 'python app.py' chal raha hai aur URL sahi hai.";
+        } else {
+          status.textContent = "Error: " + err.message;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
